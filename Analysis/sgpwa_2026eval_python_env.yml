@@ -1,0 +1,49 @@
+name: sgpwa_modeling
+channels:
+  - conda-forge
+
+channel_priority: strict
+
+dependencies:
+  # Core scientific stack
+  - python=3.11
+  - numpy
+  - pandas
+  - scipy
+  - matplotlib
+  - scikit-learn
+  - numba
+  - xarray
+  - dask
+
+  # Geospatial + raster
+  - geopandas
+  - shapely
+  - rasterio
+  - pyproj
+  - contextily
+  - pykrige
+
+  # Hydrologic & groundwater modeling
+  - flopy
+  - pyemu
+  
+
+  # Utilities & I/O
+  - openpyxl
+  - pint
+  - pyyaml
+
+  # Visualization & notebooks
+  - seaborn
+  - plotly
+  - jupyterlab
+
+  # Lightweight pip installs
+  - pip
+  - pip:
+      - pastas
+      - hydropandas
+      - welltestpy
+      - hydroeval
+      - tqdm
