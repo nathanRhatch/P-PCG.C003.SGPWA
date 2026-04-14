@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from pathlib import Path
+import os
 
 import flopy
 
@@ -62,15 +62,14 @@ def create_sim_head_csv(
     -------
     DataFrame indexed by datetime with columns "{wellname}_Lay{n}"
     """
-    ws = Path(ws)
-    hds_path = ws / hds_file
-    out_path = ws / output_file
+    # ws = Path(ws)
+    hds_path = os.path.join(ws , hds_file)
+    out_path = os.path.join(ws , output_file)
 
     # lookup_csv may be absolute (during setup) or relative to ws
-    lk = Path(lookup_csv)
-    if not lk.is_absolute():
-        lk = ws / lk
-    lookup = pd.read_csv(lk)
+    if not os.path.isabs(lookup_csv):
+        lookup_csv = os.path.join(ws, lookup_csv)
+    lookup = pd.read_csv(lookup_csv)
 
     hf = flopy.utils.HeadFile(str(hds_path))
     kstpkper = hf.get_kstpkper()
@@ -130,10 +129,9 @@ def extract_sim_heads(ws: str = ".") -> pd.DataFrame:
     Returns DataFrame indexed by date with columns per well_layer.
     If sim_head.csv doesn't exist, creates it from the .hds file.
     """
-    ws = Path(ws)
-    sim_path = ws / "sim_head.csv"
-    if not sim_path.exists():
-        create_sim_head_csv(ws=str(ws))
+    sim_path = os.path.join(ws, "sim_head.csv")
+    if not os.path.exists(sim_path):
+        create_sim_head_csv(ws=ws)
 
     df = pd.read_csv(sim_path, index_col=0, parse_dates=True)
     df.index.name = "date"
@@ -156,8 +154,7 @@ def extract_head_trends(ws: str = ".") -> pd.DataFrame:
 
     Writes: sim_head_trends.csv
     """
-    ws = Path(ws)
-    sim = pd.read_csv(ws / "sim_head.csv", index_col=0, parse_dates=True)
+    sim = pd.read_csv(os.path.join(ws, "sim_head.csv"), index_col=0, parse_dates=True)
 
     # Get unique well names (strip _LayN suffix)
     well_cols = {}
@@ -181,14 +178,15 @@ def extract_head_trends(ws: str = ".") -> pd.DataFrame:
     trends = trends.iloc[1:]  # drop first NaN row
     trends.index.name = "date"
 
-    out_path = ws / "sim_head_trends.csv"
+    trends = trends.fillna(-9999.0)
+    out_path = os.path.join(ws, "sim_head_trends.csv")
     trends.to_csv(out_path)
     return trends
 
 
 def compute_observed_head_trends(
-    obs_csv: Path = Path("observations/head/usgs_observed_head_raw.csv"),
-    lookup_csv: Path = Path("observations/head/head_lookup_rowcol.csv"),
+    obs_csv: str = "observations/head/usgs_observed_head_raw.csv",
+    lookup_csv: str = "observations/head/head_lookup_rowcol.csv",
 ) -> pd.DataFrame:
     """
     Compute observed annual head trends from USGS data.
@@ -225,8 +223,7 @@ def extract_rolling_avg_heads(ws: str = ".") -> pd.DataFrame:
 
     Writes: sim_rolling_avg.csv
     """
-    ws = Path(ws)
-    sim = pd.read_csv(ws / "sim_head.csv", index_col=0, parse_dates=True)
+    sim = pd.read_csv(os.path.join(ws, "sim_head.csv"), index_col=0, parse_dates=True)
 
     # Use Layer 1 for each well
     well_cols = {}
@@ -249,14 +246,16 @@ def extract_rolling_avg_heads(ws: str = ".") -> pd.DataFrame:
             results[col_name] = quarterly
 
     results.index.name = "date"
-    out_path = ws / "sim_rolling_avg.csv"
+    # Fill NaN with nodata sentinel so PEST instruction files can parse every cell
+    results = results.fillna(-9999.0)
+    out_path = os.path.join(ws, "sim_rolling_avg.csv")
     results.to_csv(out_path)
     return results
 
 
 def compute_observed_rolling_avg(
-    obs_csv: Path = Path("observations/head/usgs_observed_head_raw.csv"),
-    lookup_csv: Path = Path("observations/head/head_lookup_rowcol.csv"),
+    obs_csv: str = "observations/head/usgs_observed_head_raw.csv",
+    lookup_csv: str = "observations/head/head_lookup_rowcol.csv",
 ) -> pd.DataFrame:
     """
     Compute observed rolling average heads from USGS data.
@@ -343,8 +342,7 @@ def extract_lateral_diffs(ws: str = ".") -> pd.DataFrame:
 
     Writes: sim_lateral_diff.csv
     """
-    ws = Path(ws)
-    sim = pd.read_csv(ws / "sim_head.csv", index_col=0, parse_dates=True)
+    sim = pd.read_csv(os.path.join(ws, "sim_head.csv"), index_col=0, parse_dates=True)
 
     # Use Layer 1 for each well
     well_cols = {}
@@ -371,13 +369,14 @@ def extract_lateral_diffs(ws: str = ".") -> pd.DataFrame:
         results[f"{desc}"] = diff
 
     results.index.name = "date"
-    out_path = ws / "sim_lateral_diff.csv"
+    results = results.fillna(-9999.0)
+    out_path = os.path.join(ws, "sim_lateral_diff.csv")
     results.to_csv(out_path)
     return results
 
 
 def compute_observed_lateral_diffs(
-    obs_csv: Path = Path("observations/head/usgs_observed_head_raw.csv"),
+    obs_csv: str = "observations/head/usgs_observed_head_raw.csv",
 ) -> pd.DataFrame:
     """
     Compute observed lateral head differences from USGS data.

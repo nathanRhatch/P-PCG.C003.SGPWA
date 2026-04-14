@@ -55,7 +55,7 @@ use_condor=False
 ORG_D = os.path.join("pest","org")
 
 # PEST template directory (will be created/overwritten)
-TEMPLATE_D = os.path.join("pest","template")
+TEMPLATE_D = os.path.join("pest","template2")
 
 # Master directory for PEST results
 MASTER_D = "pest/master"
@@ -252,10 +252,14 @@ def setup_pst(
     # PEST++ options
     pst.pestpp_options["ies_par_en"] = "prior.jcb"
     pst.pestpp_options["ies_include_base"] = True
+    pst.pestpp_options["ies_update_by_reals"] = False
     pst.pestpp_options["ies_save_binary"] = True
-    pst.pestpp_options["overdue_giveup_fac"] = 2.0
+    # pst.pestpp_options["overdue_giveup_fac"] = 2.0
+    pst.pestpp_options["ies_drop_conflicts"] = True # drop bad obs
     pst.pestpp_options["ies_num_reals"] = num_reals
     pst.control_data.noptmax = NOPTMAX
+    
+    
 
     pst.write(os.path.join(pf.new_d, "pest.pst"), version=2)
 
@@ -294,6 +298,7 @@ def _add_observations(pf):
     
     # Group 1: Direct heads (35% phi)
     hdf = extract_sim_heads(pf.new_d)
+    pf.add_py_function("src/pest_observations.py", "create_sim_head_csv(ws='.')", is_pre_cmd=False)
     pf.add_py_function("src/pest_observations.py", "extract_sim_heads(ws='.')", is_pre_cmd=False)
     pf.add_observations(
         "sim_head.csv", index_cols=["datetime"], use_cols=hdf.columns.tolist(),
@@ -473,6 +478,10 @@ def _patch_forward_run(ws):
             "warnings.simplefilter(action='ignore', category=FutureWarning)\n",
             "warnings.simplefilter(action='ignore', category=DeprecationWarning)\n",
             "warnings.simplefilter(action='ignore', category=UserWarning)\n",
+            "M_TO_FT = 1.0 / 0.3048\n",
+            "AF_TO_M3 = 1233.48184\n",
+            "\n",
+            f"LATERAL_PAIRS = {LATERAL_PAIRS!r}\n",
             "\n",
         ]
         # Insert after imports
@@ -485,6 +494,42 @@ def _patch_forward_run(ws):
         with open(fwd_path, "w") as f:
             f.writelines(lines)
 
+LATERAL_PAIRS = [
+    # --- Long-range: full basin flow path (W to E) ---
+    ("002S001W27L001S", "003S003E07M001S", "fullbasin_W_to_FinglePt"),      # n=126, col 96->252
+    ("002S001W27L001S", "003S003E07D001S", "fullbasin_W_to_FinglePt_N"),    # n=51, col 96->253
+    ("003S001W12E001S", "003S003E08A001S", "midbasin_to_east"),             # n=34, col 113->272
+
+    # --- Medium: sub-basin segments ---
+    ("003S001W03K003S", "003S001E07E001S", "west_Banning_gradient"),         # n=482, col 97->123
+    ("003S001W03K002S", "003S001E07E001S", "west_Banning_gradient_2"),       # n=375, col 99->123
+    ("002S001W27L001S", "003S001W12K001S", "Beaumont_to_mid"),              # n=129, col 96->121
+    ("003S001W12B002S", "003S001E17C001S", "mid_to_Banning_E"),             # n=167, col 119->138
+    ("003S001W12K001S", "003S001E17C001S", "mid_to_Banning_E_2"),           # n=160, col 121->138
+    ("002S001W27L001S", "003S001W12B002S", "Beaumont_area"),                # n=118, col 96->119
+    ("002S001W27L001S", "002S001W35J003S", "Beaumont_to_NobleCrk"),         # n=114, col 96->112
+    ("002S001W34A002S", "003S001W12K001S", "NobleCrk_to_mid"),              # n=119, col 101->121
+
+    # --- Short: cross-fault / local gradients ---
+    ("003S001W01N001S", "003S001E07E001S", "cross_fault_central"),          # n=232, col 113->123
+    ("003S001W12E001S", "003S001E07E001S", "cross_fault_central_2"),        # n=195, col 113->123
+    ("003S001E18D001S", "003S001E17C001S", "Banning_local_E"),              # n=93, col 124->138
+    ("003S001E18B001S", "003S001E17C001S", "Banning_local_W"),              # n=86, col 130->138
+    ("003S001E18D001S", "003S001E18A001S", "cross_SBAN"),                   # n=81, col 124->134
+    ("003S001E18C001S", "003S001E18A001S", "cross_SBAN_2"),                 # n=76, col 126->134
+
+    # --- Fingle Point area (critical constriction, outflow control) ---
+    ("003S003E07M001S", "003S003E08M001S", "FP_07M_to_08M"),               # n=194, across constriction
+    ("003S003E07M001S", "003S003E08A001S", "FP_07M_to_08A"),               # n=71, N side
+    ("003S003E08A001S", "003S003E08M001S", "FP_08A_to_08M"),               # n=71, N-S at east end
+    ("003S003E07D001S", "003S003E07M001S", "FP_07D_to_07M"),               # n=54, NW approach
+    ("003S003E07D001S", "003S003E08A001S", "FP_07D_to_08A"),               # n=52, N diagonal
+    ("003S003E07D001S", "003S003E08M001S", "FP_07D_to_08M"),               # n=47, long diagonal
+    ("003S001E08M001S", "003S003E07M001S", "Banning_to_FP_07M"),           # n=37, long-range 754ft diff
+    ("003S002E11H001S", "003S003E08L001S", "FP_11H_to_08L"),              # n=23, approach from Cabazon
+    ("003S003E08L001S", "003S003E09M001S", "FP_08L_to_09M_nested"),       # n=26, east of constriction
+    ("003S002E11H001S", "003S003E09M001S", "FP_11H_to_09M"),              # n=24, full Cabazon-Indio span
+]
 
 # ============================================================
 # WEIGHTS: Set observation values and weights
@@ -524,12 +569,18 @@ def set_weights(
 
     # For each group, set weights for observations that have matching data
     for grp in PHI_GROUPS:
-        grp_obs = obs.loc[obs.obsgp == grp]
-        n_with_weight = (grp_obs.weight > 0).sum()
+        grp_obs = obs.loc[obs.obgnme == grp]
         # Simple approach: set uniform weight=1 for all obs in group
         # The adjust_weights call below will normalize to target phi
-        obs.loc[obs.obsgp == grp, "weight"] = 1.0
+        obs.loc[obs.obgnme == grp, "weight"] = 1.0
         print(f"  {grp}: {len(grp_obs)} observations, weight=1.0")
+
+    # Zero-weight nodata sentinel values (-9999) so they don't affect phi
+    nodata_mask = obs["obsval"] <= -9000
+    obs.loc[nodata_mask, "weight"] = 0.0
+    n_nodata = nodata_mask.sum()
+    if n_nodata > 0:
+        print(f"  Zeroed weight on {n_nodata} nodata observations (obsval <= -9000)")
 
     # Adjust weights to achieve target phi allocation
     pst.observation_data = obs
@@ -777,13 +828,6 @@ def deploy_pestpp(m_d, t_d="pst_template", pestpp="ies", noptmax=100, num_worker
 # ============================================================
 
 if __name__ == "__main__":
-    
-    
-
-    
-
-
-
     if setup:
         setup_pst(
             org_d=ORG_D,

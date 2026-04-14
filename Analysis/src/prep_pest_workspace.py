@@ -229,10 +229,15 @@ def _rewrite_open_close(file_path, rename_map):
             text = text.replace(old, rename_map[old])
 
     # Subdirectory renames (recharge_arrays -> u_rech_arrays, etc.)
-    text = text.replace("recharge_arrays\\", "u_rech_arrays\\")
+    text = text.replace("recharge_arrays\\", "u_rech_arrays/")
     text = text.replace("recharge_arrays/", "u_rech_arrays/")
-    text = text.replace("RCHArrays\\", "l_rech_arrays\\")
+    text = text.replace("RCHArrays\\", "l_rech_arrays/")
     text = text.replace("RCHArrays/", "l_rech_arrays/")
+
+    # Convert any remaining backslashes in OPEN/CLOSE paths to forward
+    # slashes so the workspace is portable to Linux.
+    text = text.replace("l_rech_arrays\\", "l_rech_arrays/")
+    text = text.replace("u_rech_arrays\\", "u_rech_arrays/")
 
     file_path.write_text(text)
 
